@@ -1,0 +1,106 @@
+<!doctype html>
+<!--
+  Бланки ответов для печати: лист A4, разрезанный на 15 листочков (3 × 5).
+  Номер на листочках — номер команды, задаётся параметром ?n=… (по умолчанию 1).
+  PDF: Chrome → Печать → Сохранить как PDF, поля «Нет», масштаб 100%.
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Бланки ответов</title>
+<style>
+  @font-face { font-family: Inter; font-weight: 400; src: url(../quizzes/holiday-2026/assets/fonts/Inter-Regular.ttf); }
+  @font-face { font-family: Inter; font-weight: 700; src: url(../quizzes/holiday-2026/assets/fonts/Inter-Bold.ttf); }
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Inter, Arial, sans-serif;
+    color: #102938;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .sheet {
+    width: 210mm;
+    height: 297mm;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(5, 1fr);
+    overflow: hidden;
+  }
+  .slip {
+    position: relative;
+    padding: 5mm 5mm 4mm;
+    display: flex;
+    flex-direction: column;
+    gap: 3mm;
+    /* линии разреза */
+    border-right: 0.3mm dashed #A9C3C9;
+    border-bottom: 0.3mm dashed #A9C3C9;
+  }
+  .slip:nth-child(3n) { border-right: none; }
+  .slip:nth-last-child(-n + 3) { border-bottom: none; }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 3mm;
+  }
+  .num {
+    flex: none;
+    width: 12mm;
+    height: 12mm;
+    border-radius: 50%;
+    background: #102938;
+    color: #EDC275;
+    font-weight: 700;
+    font-size: 20pt;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+  }
+  .fields { flex: 1; display: flex; flex-direction: column; gap: 2mm; }
+  .field { display: flex; align-items: flex-end; gap: 1.5mm; font-size: 8pt; }
+  .field b {
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: 6.5pt;
+    color: #0E6961;
+    white-space: nowrap;
+  }
+  .field span { flex: 1; border-bottom: 0.3mm solid #385463; height: 4mm; }
+  .field.q span { flex: 0 0 14mm; }
+
+  .answer-label {
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: 6.5pt;
+    color: #0E6961;
+    margin-bottom: -1mm;
+  }
+  .lines { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; }
+  .lines span { display: block; border-bottom: 0.3mm solid #385463; }
+</style>
+</head>
+<body>
+<div class="sheet" id="sheet"></div>
+<script>
+  const n = new URLSearchParams(location.search).get('n') || '1';
+  const slip = `
+    <div class="slip">
+      <div class="head">
+        <div class="num">${n.replace(/[^0-9A-Za-zА-Яа-я]/g, '')}</div>
+        <div class="fields">
+          <div class="field q"><b>Вопрос №</b><span></span></div>
+        </div>
+      </div>
+      <div class="answer-label">Ответ</div>
+      <div class="lines"><span></span><span></span><span></span></div>
+    </div>`;
+  document.getElementById('sheet').innerHTML = slip.repeat(15);
+  document.title = `Бланки ответов №${n}`;
+</script>
+</body>
+</html>
