@@ -21,7 +21,8 @@ function loadPersisted(quiz: Quiz, outline: Outline): GameState | undefined {
     s.settings = { ...quiz.settings, ...s.settings };
     const steps = buildSteps(outline, s.settings.breakEvery);
     s.stepId = steps[findStepIndex(steps, s.stepId)].id;
-    return s;
+    // Поля, появившиеся в новых версиях; присутствие телефонов после перезагрузки неизвестно
+    return { ...initialGameState(s.settings), ...s, presence: {} };
   } catch {
     return undefined;
   }

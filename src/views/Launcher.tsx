@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import type { Quiz } from '../quiz/types';
-import { normalizeRoomCode } from '../sync/room';
+import { parseAccessCode } from '../sync/room';
 
 export function Launcher({ quiz }: { quiz: Quiz }) {
   const [code, setCode] = useState('');
-  const room = normalizeRoomCode(code);
+  const { room, key } = parseAccessCode(code);
+  const okRoom = room.length >= 4;
+  const okAdmin = okRoom && !!key;
 
   return (
     <div className="launcher">
@@ -31,7 +33,10 @@ export function Launcher({ quiz }: { quiz: Quiz }) {
 
       <form className="launcher-join" onSubmit={(e) => e.preventDefault()}>
         <h2>Подключиться с другого устройства</h2>
-        <p>Введите код, который показан в панели ведущего (раздел «Подключение»), или отсканируйте QR-код.</p>
+        <p>
+          Капитану команды — код игры с экрана (или отсканируйте QR-код). Ведущему — код пульта вида <code>код-ключ</code> из панели ведущего,
+          раздел «Подключение».
+        </p>
         <div className="row">
           <input
             value={code}
@@ -41,10 +46,13 @@ export function Launcher({ quiz }: { quiz: Quiz }) {
             autoComplete="off"
             spellCheck={false}
           />
-          <a className={`btn primary ${room.length < 4 ? 'disabled' : ''}`} href={`#/admin?room=${room}`}>
+          <a className={`btn primary ${okRoom && !key ? '' : 'disabled'}`} href={`#/play?room=${room}`}>
+            Я капитан команды
+          </a>
+          <a className={`btn ${okAdmin ? '' : 'disabled'}`} href={`#/admin?room=${room}&key=${key}`}>
             Пульт ведущего
           </a>
-          <a className={`btn ${room.length < 4 ? 'disabled' : ''}`} href={`#/screen?room=${room}`}>
+          <a className={`btn ${okAdmin ? '' : 'disabled'}`} href={`#/screen?room=${room}&key=${key}`}>
             Экран
           </a>
         </div>

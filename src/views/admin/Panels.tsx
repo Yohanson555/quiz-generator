@@ -1,6 +1,34 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useAppDispatch, useGame, useSession, useStep } from '../../session';
 import { computeScores } from '../../scoring';
+import type { QuizQuestion } from '../../quiz/types';
+import type { Team } from '../../store/gameSlice';
+
+const normAnswer = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/** Подсказка ведущему: ответ совпал с правильным или допустимым вариантом (решение всё равно за ведущим). */
+function looksCorrect(q: QuizQuestion, text: string) {
+  const t = normAnswer(text);
+  return !!t && [q.answer.text, ...(q.answer.acceptedAlternatives ?? [])].some((v) => normAnswer(v) === t);
+}
+
+function PhoneBadge({ team }: { team: Team }) {
+  const online = useGame((s) => !!s.presence[team.id]);
+  if (!team.device) return null;
+  return (
+    <span className={`phone ${online ? 'on' : ''}`} title={online ? 'Играет с телефона — на связи' : 'Играет с телефона — нет связи'}>
+      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden>
+        <rect x="4" y="1" width="8" height="14" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <circle cx="8" cy="12.2" r="0.9" fill="currentColor" />
+      </svg>
+    </span>
+  );
+}
 
 function AddTeamForm({ compact = false }: { compact?: boolean }) {
   const { actions } = useSession();
@@ -30,10 +58,14 @@ export function ScoringPanel() {
   const { scoringQuestion, scoringIndex } = useStep();
   const teams = useGame((s) => s.teams);
   const marks = useGame((s) => s.marks);
+  const answers = useGame((s) => s.answers);
 
   if (!scoringQuestion) return <p className="muted">Отметки появятся, когда начнутся вопросы.</p>;
   const qMarks = marks[scoringQuestion.id] ?? {};
   const count = teams.filter((t) => qMarks[t.id]).length;
+  const qAnswers = answers[scoringQuestion.id] ?? {};
+  const phoneTeams = teams.filter((t) => t.device).length;
+  const answered = teams.filter((t) => t.device && qAnswers[t.id]).length;
 
   return (
     <div className="scoring">
@@ -42,6 +74,7 @@ export function ScoringPanel() {
           Вопрос {scoringIndex + 1}: <b>{scoringQuestion.answer.text}</b>
         </span>
         <span className="muted">
+          {phoneTeams > 0 && <>с телефонов: {answered} из {phoneTeams} · </>}
           верно: {count} из {teams.length}
         </span>
       </div>
@@ -54,15 +87,26 @@ export function ScoringPanel() {
       <div className="mark-grid">
         {teams.map((t) => {
           const on = !!qMarks[t.id];
+          const ans = qAnswers[t.id];
+          const hint = ans && looksCorrect(scoringQuestion, ans.text);
           return (
             <button
               key={t.id}
-              className={`mark ${on ? 'on' : ''}`}
+              className={`mark ${on ? 'on' : ''} ${t.device ? 'with-answer' : ''}`}
               aria-pressed={on}
               onClick={() => dispatch(actions.setMark({ questionId: scoringQuestion.id, teamId: t.id, correct: !on }))}
             >
               <span className="mark-check">{on ? '✓' : ''}</span>
-              <span className="mark-name">{t.name}</span>
+              <span className="mark-body">
+                <span className="mark-name">
+                  {t.name} <PhoneBadge team={t} />
+                </span>
+                {t.device && (
+                  <span className={`mark-answer ${ans ? '' : 'empty'} ${hint ? 'hint' : ''}`} title={hint ? 'Совпадает с правильным ответом' : undefined}>
+                    {ans ? ans.text : 'нет ответа'}
+                  </span>
+                )}
+              </span>
             </button>
           );
         })}
@@ -71,7 +115,8 @@ export function ScoringPanel() {
   );
 }
 
-function TeamRow({ id, name, total, first, last }: { id: string; name: string; total: number; first: boolean; last: boolean }) {
+function TeamRow({ team, total, first, last }: { team: Team; total: number; first: boolean; last: boolean }) {
+  const { id, name } = team;
   const { actions } = useSession();
   const dispatch = useAppDispatch();
   const [draft, setDraft] = useState<string | null>(null);
@@ -89,6 +134,19 @@ function TeamRow({ id, name, total, first, last }: { id: string; name: string; t
         maxLength={60}
         aria-label="Название команды"
       />
+      <PhoneBadge team={team} />
+      {team.device && (
+        <button
+          className="btn small-text"
+          title="Отвязать телефон капитана"
+          onClick={() =>
+            confirm(`Отвязать телефон от команды «${name}»? Команда и очки останутся, но сдавать ответы с этого телефона будет нельзя.`) &&
+            dispatch(actions.unbindDevice(id))
+          }
+        >
+          отвязать
+        </button>
+      )}
       <span className="team-total" title="Верных ответов">
         {total}
       </span>
@@ -109,6 +167,17 @@ function TeamRow({ id, name, total, first, last }: { id: string; name: string; t
   );
 }
 
+function JoinHint() {
+  const joinOpen = useGame((s) => s.joinOpen);
+  return (
+    <p className="muted small">
+      {joinOpen
+        ? 'Регистрация с телефонов открыта — команды капитанов появятся здесь сами, со значком телефона.'
+        : 'Капитаны могут регистрировать команды со своих телефонов — включите это во вкладке «Подключение».'}
+    </p>
+  );
+}
+
 export function TeamsPanel() {
   const { quiz } = useSession();
   const teams = useGame((s) => s.teams);
@@ -123,12 +192,13 @@ export function TeamsPanel() {
   return (
     <div>
       <AddTeamForm />
+      <JoinHint />
       {teams.length === 0 ? (
         <p className="muted">Команд пока нет.</p>
       ) : (
         <ul className="team-list">
           {teams.map((t, i) => (
-            <TeamRow key={t.id} id={t.id} name={t.name} total={totals.get(t.id) ?? 0} first={i === 0} last={i === teams.length - 1} />
+            <TeamRow key={t.id} team={t} total={totals.get(t.id) ?? 0} first={i === 0} last={i === teams.length - 1} />
           ))}
         </ul>
       )}
@@ -142,6 +212,7 @@ export function MatrixPanel() {
   const dispatch = useAppDispatch();
   const teams = useGame((s) => s.teams);
   const marks = useGame((s) => s.marks);
+  const answers = useGame((s) => s.answers);
   const settings = useGame((s) => s.settings);
   const { scoringIndex } = useStep();
   const scores = useMemo(() => computeScores(quiz, { teams, marks, settings }), [quiz, teams, marks, settings]);
@@ -175,9 +246,11 @@ export function MatrixPanel() {
               <th className="sticky">{t.name}</th>
               {quiz.questions.map((q, i) => {
                 const on = !!marks[q.id]?.[t.id];
+                const ans = answers[q.id]?.[t.id];
                 return (
                   <td
                     key={q.id}
+                    title={ans ? `Ответ: ${ans.text}` : undefined}
                     className={`${on ? 'on' : ''} ${i === scoringIndex ? 'current' : ''} ${breakEvery > 0 && i > 0 && i % breakEvery === 0 ? 'round-start' : ''}`}
                   >
                     <button

@@ -19,7 +19,19 @@ export interface TimerState {
 export interface Team {
   id: string;
   name: string;
+  /** Токен телефона капитана, если команда играет с телефона */
+  device?: string;
 }
+
+export interface TeamAnswer {
+  text: string;
+  /** Время приёма по часам ведущего устройства */
+  at: number;
+}
+
+/** Максимальная длина ответа и названия команды, присланных с телефона */
+export const ANSWER_MAX = 200;
+export const TEAM_NAME_MAX = 40;
 
 export interface GameState {
   /** Номер ревизии: растёт при каждом изменении, нужен для синхронизации вкладок */
@@ -32,6 +44,14 @@ export interface GameState {
   teams: Team[];
   /** marks[questionId][teamId] = true — команда ответила верно */
   marks: Record<string, Record<string, true>>;
+  /** answers[questionId][teamId] — ответы, присланные с телефонов капитанов */
+  answers: Record<string, Record<string, TeamAnswer>>;
+  /** Какие телефоны сейчас на связи (обновляет ведущее устройство) */
+  presence: Record<string, true>;
+  /** Открыта ли регистрация новых команд с телефонов */
+  joinOpen: boolean;
+  /** Показан ли на экране QR-код для подключения капитанов */
+  joinScreen: boolean;
 }
 
 /** Время действия проставляет middleware (см. store.ts) — редьюсеры остаются чистыми. */
@@ -56,7 +76,17 @@ export function initialGameState(settings: QuizSettings): GameState {
     settings,
     teams: [],
     marks: {},
+    answers: {},
+    presence: {},
+    joinOpen: false,
+    joinScreen: false,
   };
+}
+
+/** Принимаются ли сейчас ответы на вопрос: вопрос на экране, ответ не показан, время не вышло. */
+export function answerWindow(s: Pick<GameState, 'reveal' | 'timer'>, step: Step, now: number): string | null {
+  if (step.kind !== 'question' || s.reveal !== 'question' || timerExpired(s.timer, now)) return null;
+  return step.questionId;
 }
 
 export function createGameSlice(outline: Outline) {
@@ -74,6 +104,7 @@ export function createGameSlice(outline: Outline) {
     s.stepId = step.id;
     s.reveal = 'question';
     s.scoreboard = false;
+    s.joinScreen = false;
     s.timer = idleTimer(durationFor(s, step));
     if (autostart && step.kind === 'question' && s.settings.autoStartTimer) {
       s.timer = { ...s.timer, status: 'running', endsAt: now + s.timer.durationMs };
@@ -122,6 +153,11 @@ export function createGameSlice(outline: Outline) {
       },
       toggleScoreboard(s) {
         s.scoreboard = !s.scoreboard;
+        if (s.scoreboard) s.joinScreen = false;
+      },
+      setJoinScreen(s, a: PayloadAction<boolean>) {
+        s.joinScreen = a.payload;
+        if (a.payload) s.scoreboard = false;
       },
 
       // ── Таймер ─────────────────────────────────────────────────
@@ -179,9 +215,46 @@ export function createGameSlice(outline: Outline) {
       // ── Команды и счёт ─────────────────────────────────────────
       addTeam: {
         reducer(s, a: PayloadAction<Team>) {
+          const { device } = a.payload;
+          if (device) for (const t of s.teams) if (t.device === device) delete t.device;
           s.teams.push(a.payload);
         },
-        prepare: (name: string) => ({ payload: { id: nanoid(8), name: name.trim() } }),
+        prepare: (name: string, device?: string) => ({
+          payload: { id: nanoid(8), name: name.trim(), ...(device ? { device } : {}) } as Team,
+        }),
+      },
+      /** Привязать телефон капитана к существующей команде */
+      bindDevice(s, a: PayloadAction<{ teamId: string; device: string }>) {
+        const team = s.teams.find((t) => t.id === a.payload.teamId);
+        if (!team) return;
+        for (const t of s.teams) if (t.device === a.payload.device) delete t.device;
+        team.device = a.payload.device;
+      },
+      /** Отвязать телефон: команда остаётся, ответы с телефона больше не принимаются */
+      unbindDevice(s, a: PayloadAction<string>) {
+        const team = s.teams.find((t) => t.id === a.payload);
+        if (team) delete team.device;
+        delete s.presence[a.payload];
+      },
+      setJoinOpen(s, a: PayloadAction<boolean>) {
+        s.joinOpen = a.payload;
+      },
+      setPresence(s, a: PayloadAction<Record<string, true>>) {
+        s.presence = a.payload;
+      },
+      /** Ответ с телефона капитана. Повторный ответ заменяет предыдущий; пустой — удаляет. */
+      submitAnswer(s, a: PayloadAction<{ teamId: string; questionId: string; text: string }>) {
+        const { teamId, questionId } = a.payload;
+        const now = nowOf(a);
+        if (!s.teams.some((t) => t.id === teamId && t.device)) return;
+        if (answerWindow(s, current(s), now) !== questionId) return;
+        const text = a.payload.text.trim().slice(0, ANSWER_MAX);
+        const q = (s.answers[questionId] ??= {});
+        if (text) q[teamId] = { text, at: now };
+        else {
+          delete q[teamId];
+          if (Object.keys(q).length === 0) delete s.answers[questionId];
+        }
       },
       renameTeam(s, a: PayloadAction<{ id: string; name: string }>) {
         const t = s.teams.find((x) => x.id === a.payload.id);
@@ -190,6 +263,8 @@ export function createGameSlice(outline: Outline) {
       removeTeam(s, a: PayloadAction<string>) {
         s.teams = s.teams.filter((t) => t.id !== a.payload);
         for (const q of Object.values(s.marks)) delete q[a.payload];
+        for (const q of Object.values(s.answers)) delete q[a.payload];
+        delete s.presence[a.payload];
       },
       moveTeam(s, a: PayloadAction<{ id: string; delta: number }>) {
         const i = s.teams.findIndex((t) => t.id === a.payload.id);
@@ -211,6 +286,8 @@ export function createGameSlice(outline: Outline) {
       /** Новая игра: команды и настройки сохраняются, счёт и позиция сбрасываются */
       resetGame(s) {
         s.marks = {};
+        s.answers = {};
+        s.joinScreen = false;
         s.stepId = 'welcome';
         s.reveal = 'question';
         s.scoreboard = false;
@@ -228,9 +305,11 @@ export function createGameSlice(outline: Outline) {
 export type GameSlice = ReturnType<typeof createGameSlice>;
 export type GameActions = GameSlice['actions'];
 
-/** Типы «команд», которые пульт может отправлять ведущему устройству. */
+/** Типы «команд», которые пульт ведущего может отправлять ведущему устройству.
+ *  Телефоны капитанов команды не шлют — у них свой протокол (см. sync/peer.ts). */
 export const REMOTE_ALLOWED = new Set([
   'next', 'prev', 'goTo', 'showAnswer', 'showQuestion', 'setScoreboard', 'toggleScoreboard',
   'timerStart', 'timerPause', 'timerResume', 'timerToggle', 'timerReset', 'timerAdd',
   'updateSettings', 'addTeam', 'renameTeam', 'removeTeam', 'moveTeam', 'setMark', 'resetScores', 'resetGame',
+  'unbindDevice', 'setJoinOpen', 'setJoinScreen',
 ].map((t) => `game/${t}`));

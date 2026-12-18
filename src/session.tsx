@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { UnknownAction } from '@reduxjs/toolkit';
 import { Provider, useDispatch, useSelector } from 'react-redux';
 import type { Quiz } from './quiz/types';
@@ -9,6 +9,7 @@ import { setupLocalSync } from './sync/local';
 import { runHostElection } from './sync/hosting';
 import { connectRemote, type RemoteStatus } from './sync/peer';
 import { clock } from './sync/clock';
+import { roomStore } from './sync/room';
 
 export interface SessionInfo {
   quiz: Quiz;
@@ -17,6 +18,8 @@ export interface SessionInfo {
   /** local — это устройство хранит состояние; remote — пульт, подключённый к другому устройству */
   mode: 'local' | 'remote';
   room?: string;
+  /** Ключ ведущего (для пульта/удалённого экрана) */
+  accessKey?: string;
   remote?: { status: RemoteStatus; detail?: string; synced: boolean };
 }
 
@@ -30,6 +33,16 @@ export function useSession(): SessionInfo {
 
 export const useGame = <T,>(selector: (s: GameState) => T) => useSelector((s: RootState) => selector(s.game));
 export const useAppDispatch = () => useDispatch<AppDispatch>();
+
+const noSubscribe = () => () => {};
+
+/** Код комнаты для подключения телефонов капитанов (null — подключение выключено). */
+export function useRoomCode(): string | null {
+  const { quiz, mode, room } = useSession();
+  const rooms = roomStore(quiz.id);
+  const local = useSyncExternalStore(mode === 'local' ? rooms.subscribe : noSubscribe, rooms.get);
+  return mode === 'local' ? local : (room ?? null);
+}
 
 /** Текущий экран, вопрос и сведения о раунде. */
 export function useStep() {
@@ -64,7 +77,7 @@ export function useStep() {
   }, [quiz, outline, stepId, breakEvery]);
 }
 
-export function GameSession({ quiz, room, children }: { quiz: Quiz; room?: string; children: ReactNode }) {
+export function GameSession({ quiz, room, accessKey, children }: { quiz: Quiz; room?: string; accessKey?: string; children: ReactNode }) {
   const [remote, setRemote] = useState<SessionInfo['remote']>(room ? { status: 'connecting', synced: false } : undefined);
 
   // Пульт отправляет команды через соединение, созданное в эффекте ниже
@@ -76,7 +89,7 @@ export function GameSession({ quiz, room, children }: { quiz: Quiz; room?: strin
 
   useEffect(() => {
     if (room) {
-      const client = connectRemote(quiz.id, room, {
+      const client = connectRemote(quiz.id, room, accessKey, {
         onState: (state, hostNow) => {
           clock.offset = hostNow - Date.now();
           session.store.dispatch(session.actions.replaceState(state));
@@ -88,12 +101,12 @@ export function GameSession({ quiz, room, children }: { quiz: Quiz; room?: strin
       return () => client.close();
     }
     const stopLocal = setupLocalSync(session.store, quiz.id, session.actions.replaceState);
-    const stopHost = runHostElection(session.store, quiz.id);
+    const stopHost = runHostElection(session, quiz.id);
     return () => {
       stopLocal();
       stopHost();
     };
-  }, [session, quiz.id, room]);
+  }, [session, quiz.id, room, accessKey]);
 
   const info: SessionInfo = {
     quiz,
@@ -101,6 +114,7 @@ export function GameSession({ quiz, room, children }: { quiz: Quiz; room?: strin
     actions: session.actions,
     mode: room ? 'remote' : 'local',
     room,
+    accessKey,
     remote,
   };
 

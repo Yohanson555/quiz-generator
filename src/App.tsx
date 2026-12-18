@@ -3,6 +3,7 @@ import { applyTheme, loadQuiz, preloadImages } from './quiz/loadQuiz';
 import type { Quiz } from './quiz/types';
 import { GameSession } from './session';
 import { normalizeRoomCode } from './sync/room';
+import { PlayerView } from './views/PlayerView';
 import { AdminView } from './views/AdminView';
 import { Launcher } from './views/Launcher';
 import { ScreenView } from './views/ScreenView';
@@ -12,7 +13,8 @@ function parseHash() {
   const [path, query = ''] = h.split('?');
   const params = new URLSearchParams(query);
   const room = params.get('room');
-  return { path, room: room ? normalizeRoomCode(room) : undefined };
+  const key = params.get('key');
+  return { path, room: room ? normalizeRoomCode(room) : undefined, key: key ? normalizeRoomCode(key) : undefined };
 }
 
 function useRoute() {
@@ -50,10 +52,11 @@ export function App() {
     );
   if (!quiz) return <div className="loading"><div className="spinner" /></div>;
 
+  if (route.path === 'play') return <PlayerView key={route.room ?? ''} quiz={quiz} room={route.room} />;
   if (route.path === 'screen' || route.path === 'admin') {
     return (
       // key: при смене комнаты/режима создаём новую сессию
-      <GameSession key={`${route.path}:${route.room ?? ''}`} quiz={quiz} room={route.room}>
+      <GameSession key={`${route.path}:${route.room ?? ''}:${route.key ?? ''}`} quiz={quiz} room={route.room} accessKey={route.key}>
         {route.path === 'screen' ? <ScreenView /> : <AdminView />}
       </GameSession>
     );

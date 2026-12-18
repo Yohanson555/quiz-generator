@@ -22,7 +22,7 @@ function ConnectionBadge() {
   const s = remote?.status;
   return (
     <span className={`badge ${s === 'connected' ? 'ok' : 'bad'}`}>
-      Пульт · {s === 'connected' ? 'подключено' : s === 'reconnecting' ? 'переподключение…' : s === 'error' ? 'нет связи' : 'подключение…'}
+      Пульт · {s === 'connected' ? 'подключено' : s === 'reconnecting' ? 'переподключение…' : s === 'denied' ? 'нет доступа' : s === 'error' ? 'нет связи' : 'подключение…'}
     </span>
   );
 }

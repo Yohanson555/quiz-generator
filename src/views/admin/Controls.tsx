@@ -1,5 +1,5 @@
 import { formatTime, useTimerView } from '../../hooks';
-import { useAppDispatch, useGame, useSession, useStep } from '../../session';
+import { useAppDispatch, useGame, useRoomCode, useSession, useStep } from '../../session';
 import type { Step } from '../../quiz/sequence';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -40,6 +40,8 @@ export function NavControls() {
   const { steps, index, step, rounds, isFirst, isLast } = useStep();
   const reveal = useGame((s) => s.reveal);
   const scoreboard = useGame((s) => s.scoreboard);
+  const joinScreen = useGame((s) => s.joinScreen);
+  const room = useRoomCode();
   const isQuestion = step.kind === 'question';
 
   return (
@@ -66,6 +68,11 @@ export function NavControls() {
         <button className={`btn ${scoreboard ? 'active' : ''}`} onClick={() => dispatch(actions.toggleScoreboard())} title="S">
           {scoreboard ? 'Скрыть счёт' : 'Показать счёт'}
         </button>
+        {room && (
+          <button className={`btn ${joinScreen ? 'active' : ''}`} onClick={() => dispatch(actions.setJoinScreen(!joinScreen))} title="QR-код для капитанов">
+            {joinScreen ? 'Убрать QR' : 'QR для капитанов'}
+          </button>
+        )}
         <label className="jump">
           <span>Перейти:</span>
           <select value={step.id} onChange={(e) => dispatch(actions.goTo(e.target.value))}>

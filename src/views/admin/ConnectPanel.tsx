@@ -1,6 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import QRCode from 'qrcode';
-import { useSession } from '../../session';
+import { useSyncExternalStore } from 'react';
+import { playUrl, QrImage } from '../../components/QrImage';
+import { useAppDispatch, useGame, useSession } from '../../session';
 import { generateRoomCode, hostStatusStore, roomStore, type HostStatus } from '../../sync/room';
 
 const isLocalHost = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -26,14 +26,6 @@ function useHostStatus(quizId: string): HostStatus | null {
   }
 }
 
-function QrImage({ text }: { text: string }) {
-  const [src, setSrc] = useState<string>();
-  useEffect(() => {
-    QRCode.toDataURL(text, { margin: 1, width: 260, color: { dark: '#102938', light: '#ffffff' } }).then(setSrc, () => setSrc(undefined));
-  }, [text]);
-  return src ? <img className="qr" src={src} alt="QR-код для подключения" /> : <div className="qr placeholder" />;
-}
-
 const STATUS_TEXT: Record<HostStatus['state'], string> = {
   off: 'выключено',
   connecting: 'подключение к серверу сопряжения…',
@@ -42,7 +34,10 @@ const STATUS_TEXT: Record<HostStatus['state'], string> = {
 };
 
 export function ConnectPanel() {
-  const { quiz, mode, room: remoteRoom, remote } = useSession();
+  const { quiz, mode, room: remoteRoom, remote, actions } = useSession();
+  const dispatch = useAppDispatch();
+  const joinOpen = useGame((s) => s.joinOpen);
+  const joinScreen = useGame((s) => s.joinScreen);
   const room = useRoom(quiz.id);
   const status = useHostStatus(quiz.id);
   const rooms = roomStore(quiz.id);
@@ -63,6 +58,19 @@ export function ConnectPanel() {
           </b>
           {remote?.detail && remote.status !== 'connected' && <span className="muted"> — {remote.detail}</span>}
         </p>
+        <div className="connect-block">
+          <h4>Телефоны капитанов</h4>
+          <p>
+            Код игры для капитанов: <code className="room-code">{remoteRoom}</code>
+          </p>
+          <label className="setting check">
+            <input type="checkbox" checked={joinOpen} onChange={(e) => dispatch(actions.setJoinOpen(e.target.checked))} />
+            <span>Регистрация новых команд открыта</span>
+          </label>
+          <button className={`btn ${joinScreen ? 'active' : ''}`} onClick={() => dispatch(actions.setJoinScreen(!joinScreen))}>
+            {joinScreen ? 'Убрать QR с экрана' : 'Показать QR на экране'}
+          </button>
+        </div>
         <a className="btn" href="#/">
           Отключиться
         </a>
@@ -71,8 +79,10 @@ export function ConnectPanel() {
   }
 
   const base = `${location.origin}${location.pathname}`;
-  const remoteUrl = room ? `${base}#/admin?room=${room}` : '';
-  const screenUrl = room ? `${base}#/screen?room=${room}` : '';
+  const key = room ? rooms.adminKey() : null;
+  const remoteUrl = room && key ? `${base}#/admin?room=${room}&key=${key}` : '';
+  const screenUrl = room && key ? `${base}#/screen?room=${room}&key=${key}` : '';
+  const state = status?.state ?? 'connecting';
 
   return (
     <div className="connect">
@@ -88,56 +98,97 @@ export function ConnectPanel() {
       </section>
 
       <section>
-        <h3>Пульт на планшете или телефоне</h3>
+        <h3>Телефоны капитанов и пульт ведущего</h3>
         <p className="muted">
           Устройства соединяются напрямую (WebRTC). Для «знакомства» нужен интернет — используется бесплатный публичный сервер PeerJS; своя база или
-          сервер не нужны. Пока эта игра открыта в любом окне на этом компьютере, пульт работает.
+          сервер не нужны. Пока эта игра открыта в любом окне на этом компьютере, подключения работают.
         </p>
         {!room ? (
           <button className="btn primary" onClick={() => rooms.set(generateRoomCode())}>
-            Включить подключение пульта
+            Включить подключение устройств
           </button>
         ) : (
           <>
-            <div className="pairing">
-              <QrImage text={remoteUrl} />
-              <div className="pairing-info">
-                <div>
-                  Код: <code className="room-code">{room}</code>
-                </div>
-                <div>
-                  Статус: <b className={`status-${status?.state ?? 'connecting'}`}>{STATUS_TEXT[status?.state ?? 'connecting']}</b>
-                  {status?.error && <span className="muted"> — {status.error}</span>}
-                </div>
-                <div>Подключено устройств: {status?.peers ?? 0}</div>
-                <div className="links">
-                  <a href={remoteUrl} target="_blank" rel="noreferrer">
-                    Ссылка на пульт
-                  </a>
-                  {' · '}
-                  <a href={screenUrl} target="_blank" rel="noreferrer">
-                    ссылка на экран (для Smart TV)
-                  </a>
-                </div>
-              </div>
+            <div className="row">
+              Статус: <b className={`status-${state}`}>{STATUS_TEXT[state]}</b>
+              {status?.error && <span className="muted"> — {status.error}</span>}
             </div>
             {isLocalHost() && (
               <p className="warn">
-                Приложение открыто по адресу localhost — планшет по такой ссылке его не найдёт. Откройте игру по сетевому адресу (например,
+                Приложение открыто по адресу localhost — другие устройства по такой ссылке его не найдут. Откройте игру по сетевому адресу (например,
                 http://192.168.x.x:5173) или с хостинга.
               </p>
             )}
+
+            <div className="connect-block">
+              <h4>Телефоны капитанов</h4>
+              <div className="pairing">
+                <QrImage text={playUrl(room)} />
+                <div className="pairing-info">
+                  <div>
+                    Код игры: <code className="room-code">{room}</code>
+                  </div>
+                  <div>Телефонов на связи: {status?.players ?? 0}</div>
+                  <label className="setting check">
+                    <input type="checkbox" checked={joinOpen} onChange={(e) => dispatch(actions.setJoinOpen(e.target.checked))} />
+                    <span>Регистрация новых команд открыта</span>
+                  </label>
+                  <div className="row">
+                    <button className={`btn ${joinScreen ? 'active' : ''}`} onClick={() => dispatch(actions.setJoinScreen(!joinScreen))}>
+                      {joinScreen ? 'Убрать QR с экрана' : 'Показать QR на экране'}
+                    </button>
+                    <a href={playUrl(room)} target="_blank" rel="noreferrer">
+                      ссылка
+                    </a>
+                  </div>
+                </div>
+              </div>
+              <p className="muted small">
+                Этот QR-код можно показывать всем: по нему открывается только страница капитана — регистрация команды и сдача ответов. Пока регистрация
+                открыта, QR-код виден в углу заставки и перерывов. Уже зарегистрированные телефоны сдают ответы, даже если регистрацию закрыть.
+              </p>
+            </div>
+
+            <div className="connect-block">
+              <h4>Пульт ведущего на планшете или телефоне</h4>
+              <div className="pairing">
+                <QrImage text={remoteUrl} />
+                <div className="pairing-info">
+                  <div>
+                    Код пульта: <code className="room-code">{room}-{key}</code>
+                  </div>
+                  <div>Подключено пультов и экранов: {status?.peers ?? 0}</div>
+                  <div className="links">
+                    <a href={remoteUrl} target="_blank" rel="noreferrer">
+                      Ссылка на пульт
+                    </a>
+                    {' · '}
+                    <a href={screenUrl} target="_blank" rel="noreferrer">
+                      ссылка на экран (для Smart TV)
+                    </a>
+                  </div>
+                </div>
+              </div>
+              <p className="muted small">
+                Этот QR-код — <b>секретный</b>: по нему можно управлять игрой. Не показывайте его на общем экране. Если он «утёк» — нажмите «Сменить
+                коды».
+              </p>
+            </div>
+
             <div className="row">
-              <button className="btn" onClick={() => confirm('Сменить код? Подключённые пульты будут отключены.') && rooms.set(generateRoomCode())}>
-                Сменить код
+              <button
+                className="btn"
+                onClick={() =>
+                  confirm('Сменить коды? Подключённые пульты и телефоны капитанов будут отключены; капитанам нужно будет отсканировать новый QR-код (команды и ответы сохранятся).') &&
+                  rooms.set(generateRoomCode())
+                }
+              >
+                Сменить коды
               </button>
               <button className="btn danger" onClick={() => rooms.set(null)}>
                 Выключить
               </button>
             </div>
-            <p className="muted small">
-              Не показывайте QR-код на общем экране: любой, кто его отсканирует, сможет управлять игрой. Если код «утёк» — нажмите «Сменить код».
-            </p>
           </>
         )}
       </section>

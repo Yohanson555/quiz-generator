@@ -309,3 +309,61 @@ input[type='checkbox'] { min-height: 0; width: 20px; height: 20px; accent-color:
 .status-ready, .status-connected { color: var(--ui-ok); }
 .status-error { color: #ff9b9e; }
 .warn { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #f5a524 18%, transparent); color: #ffd68a; }
+.connect-block { margin: 14px 0; padding: 14px; border: 1px solid var(--ui-border); border-radius: 12px; }
+.connect-block h4 { margin: 0 0 4px; font-size: 15px; }
+
+/* ── Ответы с телефонов в панели ведущего ─────────────── */
+.mark-body { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.mark.with-answer { align-items: flex-start; }
+.mark-answer { font-weight: 400; font-size: 14px; color: var(--ui-text); overflow-wrap: anywhere; }
+.mark-answer.empty { color: var(--ui-muted); font-style: italic; }
+.mark-answer.hint { color: var(--ui-ok); }
+.mark-answer.hint::after { content: ' ≈'; }
+.phone { display: inline-flex; vertical-align: -1px; color: var(--ui-muted); opacity: 0.6; }
+.phone.on { color: var(--ui-ok); opacity: 1; }
+
+/* ── Телефон капитана ─────────────────────────────────── */
+.player { max-width: 520px; margin: 0 auto; padding: 14px 14px 40px; min-height: 100%; display: flex; flex-direction: column; gap: 14px; }
+.player-header { display: flex; align-items: center; gap: 12px; }
+.launcher-logo.small { width: 40px; height: 40px; font-size: 26px; border-radius: 8px; }
+.player-header-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.player-header-text b { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-score {
+  min-width: 40px; height: 40px; padding: 0 10px; border-radius: 20px;
+  display: grid; place-items: center;
+  background: var(--ui-card-2); border: 1px solid var(--ui-border);
+  font-weight: 700; font-size: 18px; color: var(--ui-primary);
+}
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ui-danger); flex: none; }
+.dot.on { background: var(--ui-ok); }
+.player-status { padding: 8px 12px; border-radius: 10px; background: var(--ui-card); font-size: 14px; }
+.player-status.bad { color: #ff9b9e; }
+.player-card {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 18px; border-radius: 16px; background: var(--ui-card); border: 1px solid var(--ui-border);
+}
+.player-card.center { align-items: center; text-align: center; padding: 28px 18px; }
+.player-card h2 { margin: 0; font-size: 22px; }
+.player-card p { margin: 0; }
+.player-card input, .player-card textarea { width: 100%; font-size: 18px; }
+.player-card textarea {
+  min-height: 96px; padding: 10px 12px; resize: vertical;
+  border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-bg); color: var(--ui-text); font-family: inherit;
+}
+.player-label { font-size: 14px; color: var(--ui-muted); margin-bottom: -6px; }
+.player-big { font-size: 44px; color: var(--ui-ok); }
+.player-q-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.player-q-num { font-size: 24px; font-weight: 800; color: var(--ui-primary); }
+.player-timer { margin-left: auto; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.player-timer.paused { color: var(--ui-muted); }
+.player-timer.over { color: #ff9b9e; }
+.player-answer { display: flex; flex-direction: column; gap: 10px; }
+.player-accepted { font-size: 15px; overflow-wrap: anywhere; }
+.player-ok { color: var(--ui-ok); font-weight: 700; }
+.player-error { color: #ff9b9e; }
+.player-closed { display: flex; flex-direction: column; gap: 8px; }
+.player-closed-title { font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ui-muted); }
+.player-correct-answer { font-size: 22px; font-weight: 700; }
+.player-mine { overflow-wrap: anywhere; }
+.player-leave { align-self: center; margin-top: auto; background: none; border: none; color: var(--ui-muted); text-decoration: underline; font: inherit; font-size: 13px; cursor: pointer; }
+.btn.small-text { min-height: 36px; padding: 4px 10px; font-size: 13px; font-weight: 500; }
