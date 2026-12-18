@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
+    "build:pages": "node scripts/pages.mjs",
     "preview": "node scripts/preview.mjs",
     "validate": "node scripts/validate.mjs",
     "import:v1": "node scripts/import-v1.mjs",
