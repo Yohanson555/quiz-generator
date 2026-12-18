@@ -1,0 +1,189 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://quiz-generator.local/schema/quiz.schema.json",
+  "title": "Quiz Generator — описание квиза",
+  "description": "Унифицированный формат квиза (schemaVersion 2). Порядок экранов не хранится в файле — он строится автоматически из списка вопросов и настроек (перерыв каждые N вопросов).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "title", "intro", "outro", "questions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 2 },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$",
+      "description": "Уникальный идентификатор квиза (латиница в нижнем регистре, цифры, дефис). Используется в ключах localStorage и при сопряжении устройств."
+    },
+    "title": { "type": "string", "minLength": 1 },
+    "locale": { "type": "string", "default": "ru-RU" },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Значения по умолчанию. Ведущий может изменить их в админке во время игры.",
+      "properties": {
+        "timerSeconds": { "type": "integer", "minimum": 5, "maximum": 3600, "default": 60 },
+        "breakEvery": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 10,
+          "description": "Слайд «Перерыв» показывается после каждых N вопросов (не после последнего). 0 — без перерывов. Также определяет деление на раунды."
+        },
+        "autoStartTimer": { "type": "boolean", "default": true, "description": "Запускать таймер автоматически при переходе к следующему вопросу." },
+        "sound": { "type": "boolean", "default": true, "description": "Звуковой сигнал по окончании времени." }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fontFamily": { "type": "string", "default": "Inter" },
+        "fonts": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Пути к файлам шрифтов относительно папки квиза.",
+          "properties": {
+            "regular": { "$ref": "#/definitions/assetPath" },
+            "bold": { "$ref": "#/definitions/assetPath" }
+          }
+        },
+        "colors": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "navy": { "$ref": "#/definitions/color", "description": "Фон тёмных слайдов" },
+            "cream": { "$ref": "#/definitions/color", "description": "Фон слайда ответа" },
+            "gold": { "$ref": "#/definitions/color", "description": "Акцент: заголовки, задание" },
+            "light": { "$ref": "#/definitions/color", "description": "Основной текст на тёмном фоне" },
+            "muted": { "$ref": "#/definitions/color", "description": "Второстепенный текст на тёмном фоне" },
+            "teal": { "$ref": "#/definitions/color", "description": "Номер ответа" },
+            "answerText": { "$ref": "#/definitions/color" },
+            "answerAccent": { "$ref": "#/definitions/color" },
+            "imageDivider": { "$ref": "#/definitions/color" },
+            "questionRule": { "$ref": "#/definitions/color" },
+            "danger": { "$ref": "#/definitions/color", "description": "Таймер на последних секундах" }
+          }
+        },
+        "logo": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": { "type": "string", "description": "Символ в квадратном логотипе" },
+            "src": { "$ref": "#/definitions/assetPath", "description": "Картинка логотипа (имеет приоритет над text)" }
+          }
+        }
+      }
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Подписи на экране игроков. Поддерживаются подстановки {round}, {rounds}, {n}.",
+      "properties": {
+        "question": { "type": "string", "default": "Вопрос" },
+        "answer": { "type": "string", "default": "Ответ" },
+        "round": { "type": "string", "default": "Раунд {round} из {rounds}" },
+        "timeUp": { "type": "string", "default": "Время вышло!" },
+        "timeUpHint": { "type": "string", "default": "" },
+        "scoreboardTitle": { "type": "string", "default": "Таблица результатов" },
+        "scoreboardAfter": { "type": "string", "default": "После вопроса {n}" },
+        "scoreboardTeam": { "type": "string", "default": "Команда" },
+        "scoreboardTotal": { "type": "string", "default": "Верных ответов" },
+        "scoreboardRound": { "type": "string", "default": "Раунд {round}" },
+        "scoreboardEmpty": { "type": "string", "default": "Команды пока не добавлены" }
+      }
+    },
+    "intro": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "eyebrow": { "type": "string" },
+        "title": { "type": "string" },
+        "greeting": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "description": { "type": "string" },
+        "image": { "$ref": "#/definitions/imageOrNull" }
+      }
+    },
+    "break": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Шаблон слайда «Перерыв». В текстах доступны {round} (завершённый раунд) и {rounds}.",
+      "properties": {
+        "eyebrow": { "type": "string", "default": "Завершён раунд {round}" },
+        "title": { "type": "string", "default": "Перерыв" },
+        "subtitle": { "type": "string" },
+        "image": { "$ref": "#/definitions/imageOrNull" }
+      }
+    },
+    "outro": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string" },
+        "greeting": { "type": "string" },
+        "description": { "type": "string" },
+        "farewell": { "type": "string" },
+        "image": { "$ref": "#/definitions/imageOrNull" }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Вопросы в порядке игры. Номер вопроса — позиция в массиве.",
+      "items": { "$ref": "#/definitions/question" }
+    }
+  },
+  "definitions": {
+    "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
+    "assetPath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*\\.\\.)[^\\\\]+$",
+      "description": "Относительный путь внутри папки квиза, например assets/answers/01.jpg"
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["src"],
+      "properties": {
+        "src": { "$ref": "#/definitions/assetPath" },
+        "alt": { "type": "string" },
+        "fit": { "enum": ["cover", "contain"], "description": "cover — заполнить область с обрезкой, contain — вписать целиком" },
+        "credit": { "type": "string", "description": "Источник/автор изображения (не показывается игрокам)" }
+      }
+    },
+    "imageOrNull": { "oneOf": [{ "$ref": "#/definitions/image" }, { "type": "null" }] },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "question", "answer"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$", "description": "Уникальный идентификатор вопроса. Используется для хранения счёта — не меняйте его после начала игры." },
+        "timerSeconds": { "type": "integer", "minimum": 5, "maximum": 3600, "description": "Индивидуальное время на этот вопрос (иначе берётся настройка из админки)." },
+        "question": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {
+            "text": { "type": "string", "description": "Условие. Переносы строк сохраняются." },
+            "prompt": { "type": "string", "description": "Финальная формулировка задания (выделяется акцентным цветом)." },
+            "image": { "$ref": "#/definitions/imageOrNull" }
+          }
+        },
+        "answer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {
+            "text": { "type": "string" },
+            "explanation": { "type": "string" },
+            "image": { "$ref": "#/definitions/imageOrNull" },
+            "acceptedAlternatives": { "type": "array", "items": { "type": "string" }, "description": "Засчитываемые варианты — видны только ведущему." },
+            "acceptanceRule": { "type": "string", "description": "Правило зачёта — видно только ведущему." }
+          }
+        },
+        "presenterNotes": { "type": "string", "description": "Заметки для ведущего — игрокам не показываются." }
+      }
+    }
+  }
+}

@@ -1,0 +1,200 @@
+/* Слайды: канва 1280×720, координаты взяты из reference/slides-layout.json (pt × 4/3 = px). */
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+.stage-canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1280px;
+  height: 720px;
+  transform-origin: center center;
+  font-family: var(--quiz-font);
+  overflow: hidden;
+}
+.slide-anim {
+  position: absolute;
+  inset: 0;
+  animation: slide-in 0.35s ease-out;
+}
+@keyframes slide-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+.slide > * { position: absolute; }
+.slide-dark { background: var(--c-navy); color: var(--c-light); }
+.slide-light { background: var(--c-cream); color: var(--c-answer-text); }
+.slide-img { display: block; user-select: none; }
+
+.autofit { overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+.autofit-inner { width: 100%; }
+
+.logo {
+  width: 52px;
+  height: 52px;
+  background: var(--c-gold);
+  color: var(--c-navy);
+  font-weight: 700;
+  font-size: 40px;
+  line-height: 52px;
+  text-align: center;
+}
+.logo img { width: 100%; height: 100%; object-fit: contain; }
+
+.eyebrow {
+  color: var(--c-gold);
+  font-weight: 700;
+  font-size: 25px;
+  line-height: 31px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* Приветствие / перерыв / финал. Размеры в em относительно AutoFit (max = размер заголовка) */
+.cover-title { font-weight: 700; font-size: 1em; line-height: 1.22; color: var(--c-light); }
+.cover-greeting { margin-top: 0.55em; font-weight: 700; font-size: 0.58em; line-height: 1.3; color: var(--c-gold); }
+.cover-subtitle { margin-top: 0.55em; font-size: 0.5em; line-height: 1.3; }
+.cover-description { margin-top: 0.5em; font-size: 0.42em; line-height: 1.45; }
+.muted { color: var(--c-muted); }
+.break-title { line-height: 1.15; }
+.break-subtitle { margin-top: 0.3em; font-weight: 400; font-size: 0.46em; }
+
+.closing-greeting { margin-top: 0.45em; font-weight: 700; font-size: 0.68em; line-height: 1.3; color: var(--c-gold); }
+.closing-description { margin-top: 0.7em; font-size: 0.51em; line-height: 1.5; }
+.closing-farewell { margin-top: 1.1em; font-weight: 700; font-size: 0.54em; color: var(--c-gold); }
+
+/* Вопрос */
+.q-title {
+  color: var(--c-gold);
+  font-weight: 700;
+  font-size: 35px;
+  line-height: 43px;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+.q-meta {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.q-round {
+  color: var(--c-muted);
+  font-weight: 700;
+  font-size: 23px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.q-timer {
+  min-width: 130px;
+  padding: 4px 18px;
+  border: 3px solid var(--c-gold);
+  border-radius: 40px;
+  color: var(--c-gold);
+  font-weight: 700;
+  font-size: 40px;
+  line-height: 48px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.3s, border-color 0.3s, opacity 0.3s;
+}
+.q-timer--idle { opacity: 0.45; }
+.q-timer--paused { animation: blink 1.2s step-end infinite; }
+.q-timer--urgent { color: var(--c-danger); border-color: var(--c-danger); animation: pulse 1s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: 0.35; } }
+@keyframes pulse { 50% { transform: scale(1.07); } }
+
+.q-rule { height: 4px; background: var(--c-question-rule); overflow: hidden; }
+.q-rule-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--c-gold);
+  transform-origin: left center;
+  transition: transform 0.25s linear;
+}
+.q-rule-fill.urgent { background: var(--c-danger); }
+
+.q-text { white-space: pre-line; line-height: 1.24; color: var(--c-light); }
+.q-prompt { margin-top: 0.75em; white-space: pre-line; font-weight: 700; font-size: 0.95em; line-height: 1.22; color: var(--c-gold); }
+
+/* Ответ */
+.a-divider { background: var(--c-image-divider); }
+.a-number {
+  color: var(--c-teal);
+  font-weight: 700;
+  font-size: 33px;
+  line-height: 41px;
+  text-transform: uppercase;
+}
+.a-title { color: var(--c-navy); font-weight: 700; line-height: 1.18; white-space: pre-line; }
+.a-accent { width: 104px; height: 4px; margin: 0.35em 0 0.55em; background: var(--c-answer-accent); }
+.a-explanation { font-size: 0.54em; line-height: 1.45; color: var(--c-answer-text); white-space: pre-line; }
+
+/* «Время вышло» */
+.timeup {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--c-navy) 78%, transparent);
+  backdrop-filter: blur(6px);
+  animation: slide-in 0.3s ease-out;
+}
+.timeup-card {
+  padding: 56px 110px 64px;
+  border-radius: 28px;
+  background: var(--c-cream);
+  color: var(--c-navy);
+  text-align: center;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+  border-top: 10px solid var(--c-gold);
+  animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes pop { from { transform: scale(0.7); opacity: 0; } to { transform: none; opacity: 1; } }
+.timeup-icon { color: var(--c-answer-accent); }
+.timeup-title { margin-top: 12px; font-weight: 700; font-size: 84px; line-height: 1.1; }
+.timeup-hint { margin-top: 18px; font-size: 32px; color: var(--c-answer-text); }
+
+/* Таблица счёта */
+.sb-empty {
+  left: 65px;
+  top: 300px;
+  width: 1150px;
+  text-align: center;
+  font-size: 40px;
+  color: var(--c-muted);
+}
+.sb-table {
+  left: 65px;
+  top: 150px;
+  width: 1150px;
+  height: 540px;
+}
+.sb-row {
+  display: flex;
+  align-items: center;
+  height: var(--row-h);
+  padding: 0 calc(var(--fs) * 0.6);
+  font-size: var(--fs);
+  border-bottom: 2px solid var(--c-question-rule);
+}
+/* Ширины колонок от базового размера строки — шапка с мелким шрифтом остаётся выровненной */
+.sb-head { color: var(--c-muted); font-weight: 700; font-size: calc(var(--fs) * 0.6); text-transform: uppercase; border-bottom-width: 3px; }
+.sb-place { flex: none; width: calc(var(--fs) * 2.2); font-weight: 700; color: var(--c-gold); }
+.sb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-round { flex: none; width: calc(var(--fs) * 4.6); text-align: center; color: var(--c-muted); }
+.sb-total { flex: none; width: calc(var(--fs) * 7); text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sb-leader { background: color-mix(in srgb, var(--c-gold) 16%, transparent); }
+.sb-leader .sb-name, .sb-leader .sb-total { color: var(--c-gold); font-weight: 700; }

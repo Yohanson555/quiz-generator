@@ -1,0 +1,69 @@
+{
+  "$schema": "../../schema/quiz.schema.json",
+  "schemaVersion": 2,
+  "id": "my-quiz",
+  "title": "Мой квиз",
+  "locale": "ru-RU",
+  "settings": {
+    "timerSeconds": 60,
+    "breakEvery": 5,
+    "autoStartTimer": true,
+    "sound": true
+  },
+  "theme": {
+    "colors": {
+      "navy": "#102938",
+      "gold": "#EDC275"
+    },
+    "logo": {
+      "text": "?"
+    }
+  },
+  "intro": {
+    "eyebrow": "ЯНВАРЬ 2027",
+    "title": "Мой квиз",
+    "greeting": "Добро пожаловать!",
+    "subtitle": "2 раунда, 10 вопросов",
+    "description": "Короткое описание игры.",
+    "image": null
+  },
+  "break": {
+    "eyebrow": "Завершён раунд {round}",
+    "title": "Перерыв",
+    "subtitle": "Продолжим через 5 минут!"
+  },
+  "outro": {
+    "title": "Спасибо за игру!",
+    "farewell": "До новых встреч!"
+  },
+  "questions": [
+    {
+      "id": "q01",
+      "question": {
+        "text": "Текст вопроса. Переносы строк\nсохраняются.",
+        "prompt": "Финальная формулировка задания?"
+      },
+      "answer": {
+        "text": "Ответ",
+        "explanation": "Пояснение, которое увидят игроки на слайде ответа.",
+        "acceptedAlternatives": [
+          "Другой вариант ответа"
+        ],
+        "acceptanceRule": "Что ещё засчитывать — видит только ведущий."
+      },
+      "presenterNotes": "Заметки для ведущего."
+    },
+    {
+      "id": "q02",
+      "timerSeconds": 90,
+      "question": {
+        "text": "Вопрос с индивидуальным временем (90 секунд). Картинки кладите в assets/ и подключайте так:\n\"image\": { \"src\": \"assets/q02.jpg\", \"alt\": \"…\", \"fit\": \"contain\" }",
+        "image": null
+      },
+      "answer": {
+        "text": "Ответ",
+        "image": null
+      }
+    }
+  ]
+}
