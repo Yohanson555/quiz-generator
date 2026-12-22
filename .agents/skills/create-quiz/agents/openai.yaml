@@ -1,0 +1,4 @@
+interface:
+  display_name: "Создать квиз"
+  short_description: "Квиз из материалов с ответами и изображениями"
+  default_prompt: "Используй $create-quiz, чтобы создать квиз в quizzes из переданных материалов, уточнив название, intro, outro и недостающие ответы."
