@@ -21,7 +21,7 @@ before(async () => {
   server = await createServer({
     root,
     configFile: false,
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   });
   const previous = globalThis.document;
   globalThis.document = { baseURI: baseUrl };

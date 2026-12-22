@@ -1,19 +1,21 @@
-// Связь между устройствами через WebRTC (PeerJS). Без своего сервера и БД:
-// бесплатный публичный сигнальный сервер PeerJS нужен только для «знакомства» устройств,
-// дальше данные идут напрямую (P2P), в одной Wi‑Fi сети — внутри локальной сети.
+// Связь между устройствами через WebRTC (PeerJS), без БД:
+// публичный или собственный сигнальный сервер нужен только для «знакомства» устройств,
+// дальше данные идут напрямую (P2P) или через TURN. В одной Wi‑Fi сети возможен прямой локальный обмен.
 //
 // К ведущему устройству подключаются две роли:
 //  • admin  — пульт ведущего или удалённый экран. Нужен секретный ключ; получает всё состояние игры
 //             и может отправлять команды из REMOTE_ALLOWED.
 //  • player — телефон капитана команды. Ключ не нужен; может только зарегистрировать команду и сдать
 //             ответ, а получает урезанный «вид игрока» — только то, что касается его команды.
-import Peer, { type DataConnection, type PeerOptions } from 'peerjs';
+import Peer, { type DataConnection } from 'peerjs';
 import type { UnknownAction } from '@reduxjs/toolkit';
 import { answerWindow, REMOTE_ALLOWED, TEAM_NAME_MAX, type GameState, type Reveal, type TimerState } from '../store/gameSlice';
 import type { GameActions } from '../store/gameSlice';
 import type { GameStore } from '../store/store';
 import { buildSteps, findStepIndex, roundCount, type Outline, type Step } from '../quiz/sequence';
 import { peerIdFor, type HostStatus } from './room';
+import { createPeerServers } from './peerOptions';
+import { connectViaPeerServers, listenOnPeerServers, type PeerFactory, type PeerServerStatus } from './peerTransport';
 
 export type ConnMeta = { role: 'admin'; key?: string } | { role: 'player' };
 
@@ -48,20 +50,8 @@ export type PeerMsg =
   | { type: 'p-view'; view: PlayerView; hostNow: number }
   | { type: 'p-error'; code: PlayerErrorCode };
 
-/** Свой сигнальный сервер можно задать при сборке: VITE_PEER_HOST, VITE_PEER_PORT, VITE_PEER_PATH. */
-function peerOptions(): PeerOptions {
-  const env = import.meta.env;
-  const opts: PeerOptions = { debug: 1 };
-  if (env.VITE_PEER_HOST) {
-    opts.host = env.VITE_PEER_HOST;
-    opts.port = Number(env.VITE_PEER_PORT ?? 443);
-    opts.path = env.VITE_PEER_PATH ?? '/';
-    opts.secure = opts.port === 443;
-  }
-  return opts;
-}
-
-const RETRYABLE = new Set(['unavailable-id', 'network', 'server-error', 'socket-error', 'socket-closed', 'disconnected', 'peer-unavailable']);
+const peerServers = () => createPeerServers(import.meta.env);
+const createPeer: PeerFactory = (options, id) => id === undefined ? new Peer(options) : new Peer(id, options);
 const MAX_TEAMS = 100;
 const PING_EVERY = 5000;
 const PLAYER_TIMEOUT = 16000;
@@ -102,17 +92,22 @@ export interface HostSession {
 /** Ведущее устройство: принимает подключения, применяет команды и рассылает состояние. */
 export function startPeerHost(session: HostSession, quizId: string, room: string, adminKey: string, onStatus: (s: HostStatus) => void) {
   const { store, actions, outline } = session;
-  let peer: Peer | null = null;
   let stopped = false;
-  let retry: ReturnType<typeof setTimeout> | undefined;
+  let signaling: PeerServerStatus[] = [];
+  let stopTransport = () => {};
   const admins = new Set<DataConnection>();
   /** Телефоны капитанов и их токены (токен известен после p-hello / p-join) */
   const players = new Map<DataConnection, string | undefined>();
   /** Когда от телефона последний раз что-то приходило — молчащие дольше PLAYER_TIMEOUT считаются отключёнными */
   const lastSeen = new Map<DataConnection, number>();
 
-  const status = (state: HostStatus['state'], error?: string) =>
-    onStatus({ state, peers: admins.size, players: players.size, error, at: Date.now() });
+  const status = (error?: string) => {
+    if (stopped) return;
+    const state = error ? 'error' : signaling.some((s) => s.state === 'ready') ? 'ready'
+      : signaling.some((s) => s.state === 'connecting') ? 'connecting' : 'error';
+    const warnings = signaling.filter((s) => s.error).map((s) => `${s.label}: ${s.error}`).join('; ');
+    onStatus({ state, peers: admins.size, players: players.size, error: error ?? (warnings || undefined), at: Date.now() });
+  };
 
   const game = () => store.getState().game;
   const send = (c: DataConnection, msg: PeerMsg) => {
@@ -184,83 +179,71 @@ export function startPeerHost(session: HostSession, quizId: string, room: string
     syncPresence();
   };
 
-  const open = () => {
-    if (stopped) return;
-    status('connecting');
-    peer = new Peer(peerIdFor(quizId, room), peerOptions());
-    peer.on('open', () => status('ready'));
-    peer.on('connection', (conn) => {
-      const meta = (conn.metadata ?? {}) as Partial<ConnMeta> & { key?: string };
-      const isPlayer = meta.role === 'player';
-      conn.on('open', () => {
-        if (isPlayer) {
-          players.set(conn, undefined);
-          lastSeen.set(conn, Date.now());
-        } else if (meta.key !== adminKey) {
-          // Пульт без верного ключа — отказ. Код комнаты знают все игроки, ключ — только ведущий.
-          send(conn, { type: 'denied' });
-          setTimeout(() => conn.close(), 500);
-          return;
-        } else {
-          admins.add(conn);
-          sendState(conn);
-        }
-        status('ready');
-      });
-      conn.on('data', (raw) => {
-        const msg = raw as PeerMsg;
-        if (!msg || typeof msg !== 'object') return;
-        if (isPlayer) {
-          if (!players.has(conn)) return;
-          lastSeen.set(conn, Date.now());
-          if (msg.type !== 'ping') onPlayerMessage(conn, msg);
-        } else if (admins.has(conn)) {
-          if (msg.type === 'hello') sendState(conn);
-          else if (msg.type === 'action' && REMOTE_ALLOWED.has(msg.action?.type)) {
-            store.dispatch({ type: msg.action.type, payload: msg.action.payload });
-          }
-        }
-      });
-      const drop = () => {
-        admins.delete(conn);
-        lastSeen.delete(conn);
-        if (players.delete(conn)) syncPresence();
-        status(peer?.open ? 'ready' : 'connecting');
-      };
-      conn.on('close', drop);
-      conn.on('error', drop);
+  const onConnection = (conn: DataConnection) => {
+    let dropped = false;
+    const meta = (conn.metadata ?? {}) as Partial<ConnMeta> & { key?: string };
+    const isPlayer = meta.role === 'player';
+    conn.on('open', () => {
+      if (stopped || dropped) { conn.close(); return; }
+      if (isPlayer) {
+        players.set(conn, undefined);
+        lastSeen.set(conn, Date.now());
+      } else if (meta.key !== adminKey) {
+        // Пульт без верного ключа — отказ. Код комнаты знают все игроки, ключ — только ведущий.
+        send(conn, { type: 'denied' });
+        setTimeout(() => conn.close(), 500);
+        return;
+      } else {
+        admins.add(conn);
+        sendState(conn);
+      }
+      status();
     });
-    peer.on('disconnected', () => {
-      if (!stopped && peer && !peer.destroyed) setTimeout(() => peer && !peer.destroyed && peer.reconnect(), 2000);
-    });
-    peer.on('error', (err) => {
-      const type = (err as { type?: string }).type ?? 'unknown';
-      status('error', type === 'unavailable-id' ? 'Комната занята другим окном, повтор…' : String(err.message ?? type));
-      if (RETRYABLE.has(type) || type === 'unknown') {
-        peer?.destroy();
-        admins.clear();
-        players.clear();
-        lastSeen.clear();
-        syncPresence();
-        clearTimeout(retry);
-        retry = setTimeout(open, type === 'unavailable-id' ? 4000 : 3000);
+    conn.on('data', (raw) => {
+      if (stopped) return;
+      const msg = raw as PeerMsg;
+      if (!msg || typeof msg !== 'object') return;
+      if (isPlayer) {
+        if (!players.has(conn)) return;
+        lastSeen.set(conn, Date.now());
+        if (msg.type !== 'ping') onPlayerMessage(conn, msg);
+      } else if (admins.has(conn)) {
+        if (msg.type === 'hello') sendState(conn);
+        else if (msg.type === 'action' && REMOTE_ALLOWED.has(msg.action?.type)) {
+          store.dispatch({ type: msg.action.type, payload: msg.action.payload });
+        }
       }
     });
+    const drop = () => {
+      dropped = true;
+      admins.delete(conn);
+      lastSeen.delete(conn);
+      if (players.delete(conn)) syncPresence();
+      status();
+    };
+    conn.on('close', drop);
+    conn.on('error', drop);
   };
-  open();
+  try {
+    stopTransport = listenOnPeerServers(peerServers(), peerIdFor(quizId, room), {
+      createPeer,
+      onConnection,
+      onStatus: (statuses) => { signaling = statuses; status(); },
+    });
+  } catch (error) {
+    status(error instanceof Error ? error.message : String(error));
+  }
   syncPresence();
 
   return () => {
-    clearTimeout(retry);
+    stopped = true;
     clearInterval(heartbeat);
     unsubscribe();
-    admins.forEach((c) => c.close());
-    players.forEach((_t, c) => c.close());
+    stopTransport();
     admins.clear();
     players.clear();
-    syncPresence();
-    stopped = true;
-    peer?.destroy();
+    lastSeen.clear();
+    if (Object.keys(game().presence).length) store.dispatch(actions.setPresence({}));
     onStatus({ state: 'off', peers: 0, players: 0, at: Date.now() });
   };
 }
@@ -278,92 +261,53 @@ function connectToHost(
     onStatus: (s: RemoteStatus, detail?: string) => void;
   },
 ) {
-  let peer: Peer | null = null;
-  let conn: DataConnection | null = null;
   let stopped = false;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let everConnected = false;
-
-  const scheduleRetry = (detail?: string) => {
-    if (stopped) return;
-    handlers.onStatus(everConnected ? 'reconnecting' : 'error', detail);
-    clearTimeout(retry);
-    retry = setTimeout(connect, 2500);
-  };
-
-  const connect = () => {
-    if (stopped) return;
-    conn?.close();
-    if (!peer || peer.destroyed || peer.disconnected) {
-      peer?.destroy();
-      peer = new Peer(peerOptions());
-      peer.on('error', (err) => {
-        const type = (err as { type?: string }).type;
-        scheduleRetry(type === 'peer-unavailable' ? 'Игра не найдена. Проверьте код и что игра открыта у ведущего.' : err.message);
-      });
-      peer.on('open', () => attach());
-      peer.on('disconnected', () => scheduleRetry('Потеряна связь с сервером сопряжения'));
-    } else attach();
-  };
-
-  const send = (m: PeerMsg) => {
-    if (conn?.open) conn.send(m);
-  };
-
-  const attach = () => {
-    if (!peer || stopped) return;
-    handlers.onStatus(everConnected ? 'reconnecting' : 'connecting');
-    const c = peer.connect(peerIdFor(quizId, room), { reliable: true, metadata });
-    conn = c;
-    c.on('open', () => {
-      everConnected = true;
-      handlers.onStatus('connected');
-      handlers.onOpen(send);
-    });
-    c.on('data', (raw) => {
-      const msg = raw as PeerMsg;
-      if (msg?.type === 'denied') {
-        stopped = true;
-        clearTimeout(retry);
-        handlers.onStatus('denied', 'Неверный ключ ведущего. Откройте актуальную ссылку из раздела «Подключение».');
-        return;
-      }
-      if (msg && typeof msg === 'object') handlers.onMessage(msg);
-    });
-    c.on('close', () => conn === c && scheduleRetry('Соединение закрыто'));
-    c.on('error', () => conn === c && scheduleRetry('Ошибка соединения'));
-  };
+  let client: ReturnType<typeof connectViaPeerServers> | undefined;
+  let ping: ReturnType<typeof setInterval> | undefined;
+  const send = (message: PeerMsg) => client?.send(message);
 
   // Вернулись на вкладку (устройство «проснулось») — переподключаемся сразу
   const onVisible = () => {
-    if (document.visibilityState === 'visible' && !stopped && !conn?.open) {
-      clearTimeout(retry);
-      connect();
-    }
+    if (document.visibilityState === 'visible' && !stopped) client?.reconnect();
   };
-  document.addEventListener('visibilitychange', onVisible);
   // Страницу закрывают или перезагружают — закрываем соединение сразу, чтобы ведущий это увидел
   const onHide = (e: PageTransitionEvent) => {
-    if (e.persisted) return;
-    conn?.close();
-    peer?.destroy();
+    if (!e.persisted) close();
   };
-  window.addEventListener('pagehide', onHide);
-  const ping = metadata.role === 'player' ? setInterval(() => send({ type: 'ping' }), PING_EVERY) : undefined;
-  connect();
+  const close = () => {
+    stopped = true;
+    clearInterval(ping);
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('pagehide', onHide);
+    client?.close();
+  };
+  try {
+    client = connectViaPeerServers(peerServers(), peerIdFor(quizId, room), metadata, {
+      createPeer,
+      onOpen: () => handlers.onOpen(send),
+      onMessage: (raw) => {
+        const message = raw as PeerMsg;
+        if (message?.type === 'denied') {
+          close();
+          handlers.onStatus('denied', 'Неверный ключ ведущего. Откройте актуальную ссылку из раздела «Подключение».');
+        } else if (message && typeof message === 'object') handlers.onMessage(message);
+      },
+      onStatus: handlers.onStatus,
+    });
+  } catch (error) {
+    handlers.onStatus('error', error instanceof Error ? error.message : String(error));
+  }
+  if (stopped) client?.close();
+  else if (client) {
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pagehide', onHide);
+    if (metadata.role === 'player') ping = setInterval(() => send({ type: 'ping' }), PING_EVERY);
+  }
 
   return {
     send,
-    isOpen: () => !!conn?.open,
-    close() {
-      stopped = true;
-      clearTimeout(retry);
-      clearInterval(ping);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('pagehide', onHide);
-      conn?.close();
-      peer?.destroy();
-    },
+    isOpen: () => client?.isOpen() ?? false,
+    close,
   };
 }
 
