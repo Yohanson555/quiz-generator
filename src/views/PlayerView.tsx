@@ -43,13 +43,12 @@ const ERRORS: Record<PlayerErrorCode, string> = {
 
 /** Часы ведущего: поправка обновляется с каждым пакетом */
 function useHostNow(offset: number, fast: boolean) {
-  const [now, setNow] = useState(() => Date.now() + offset);
+  const [, refresh] = useState(0);
   useEffect(() => {
-    setNow(Date.now() + offset);
-    const id = setInterval(() => setNow(Date.now() + offset), fast ? 250 : 1000);
+    const id = setInterval(() => refresh((tick) => tick + 1), fast ? 250 : 1000);
     return () => clearInterval(id);
-  }, [offset, fast]);
-  return now;
+  }, [fast]);
+  return Date.now() + offset;
 }
 
 function RoomPrompt() {

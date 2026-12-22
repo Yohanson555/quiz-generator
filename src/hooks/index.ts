@@ -3,14 +3,14 @@ import { clock } from '../sync/clock';
 import { timerExpired, timerRemaining, type TimerState } from '../store/gameSlice';
 import { useGame } from '../session';
 
-/** Текущее время игры с перерисовкой раз в intervalMs. */
+/** Интервал обновляет экран; время читается заново при каждой перерисовке. */
 export function useNow(intervalMs = 250) {
-  const [now, setNow] = useState(clock.now);
+  const [, refresh] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => setNow(clock.now()), intervalMs);
+    const id = setInterval(() => refresh((tick) => tick + 1), intervalMs);
     return () => clearInterval(id);
   }, [intervalMs]);
-  return now;
+  return clock.now();
 }
 
 export interface TimerView {
