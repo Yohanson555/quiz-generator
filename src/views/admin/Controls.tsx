@@ -51,12 +51,12 @@ export function NavControls() {
           ◀ {prevLabel(steps[index - 1])}
         </button>
         {isQuestion && reveal === 'question' && (
-          <button className="btn big accent" onClick={() => dispatch(actions.showAnswer())} title="A">
+          <button className="btn big accent nav-toggle" onClick={() => dispatch(actions.showAnswer())} title="A">
             Показать ответ
           </button>
         )}
         {isQuestion && reveal === 'answer' && (
-          <button className="btn big" onClick={() => dispatch(actions.showQuestion())} title="A">
+          <button className="btn big nav-toggle" onClick={() => dispatch(actions.showQuestion())} title="A">
             Вернуться к вопросу
           </button>
         )}

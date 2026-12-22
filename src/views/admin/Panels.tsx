@@ -150,19 +150,21 @@ function TeamRow({ team, total, first, last }: { team: Team; total: number; firs
       <span className="team-total" title="Верных ответов">
         {total}
       </span>
-      <button className="btn icon" disabled={first} onClick={() => dispatch(actions.moveTeam({ id, delta: -1 }))} title="Выше">
-        ↑
-      </button>
-      <button className="btn icon" disabled={last} onClick={() => dispatch(actions.moveTeam({ id, delta: 1 }))} title="Ниже">
-        ↓
-      </button>
-      <button
-        className="btn icon danger"
-        title="Удалить"
-        onClick={() => confirm(`Удалить команду «${name}» вместе с её очками?`) && dispatch(actions.removeTeam(id))}
-      >
-        ✕
-      </button>
+      <div className="team-order">
+        <button className="btn icon" disabled={first} onClick={() => dispatch(actions.moveTeam({ id, delta: -1 }))} title="Выше">
+          ↑
+        </button>
+        <button className="btn icon" disabled={last} onClick={() => dispatch(actions.moveTeam({ id, delta: 1 }))} title="Ниже">
+          ↓
+        </button>
+        <button
+          className="btn icon danger"
+          title="Удалить"
+          onClick={() => confirm(`Удалить команду «${name}» вместе с её очками?`) && dispatch(actions.removeTeam(id))}
+        >
+          ✕
+        </button>
+      </div>
     </li>
   );
 }
