@@ -66,13 +66,15 @@ export function timerRemaining(t: TimerState, now: number): number {
 }
 export const timerExpired = (t: TimerState, now: number) => t.status === 'running' && timerRemaining(t, now) <= 0;
 
-export function initialGameState(settings: QuizSettings): GameState {
+export function initialGameState(settings: QuizSettings, outline: Outline): GameState {
+  const first = buildSteps(outline, settings.breakEvery)[0];
+  const seconds = first.kind === 'question' ? (outline.timerOverrides[first.questionId] ?? settings.timerSeconds) : settings.timerSeconds;
   return {
     rev: 0,
-    stepId: 'welcome',
+    stepId: first.id,
     reveal: 'question',
     scoreboard: false,
-    timer: idleTimer(settings.timerSeconds * 1000),
+    timer: idleTimer(seconds * 1000),
     settings,
     teams: [],
     marks: {},
@@ -119,7 +121,7 @@ export function createGameSlice(outline: Outline) {
 
   return createSlice({
     name: 'game',
-    initialState: initialGameState({ timerSeconds: 60, breakEvery: 10, autoStartTimer: true, sound: true }),
+    initialState: initialGameState({ timerSeconds: 60, breakEvery: 10, autoStartTimer: true, sound: true }, outline),
     reducers: {
       // ── Навигация ──────────────────────────────────────────────
       next(s, a: PayloadAction) {
@@ -284,14 +286,10 @@ export function createGameSlice(outline: Outline) {
         s.marks = {};
       },
       /** Новая игра: команды и настройки сохраняются, счёт и позиция сбрасываются */
-      resetGame(s) {
+      resetGame(s, a: PayloadAction) {
         s.marks = {};
         s.answers = {};
-        s.joinScreen = false;
-        s.stepId = 'welcome';
-        s.reveal = 'question';
-        s.scoreboard = false;
-        s.timer = idleTimer(s.settings.timerSeconds * 1000);
+        enterStep(s, 0, nowOf(a), false);
       },
 
       /** Синхронизация: заменить состояние целиком (пришло из другой вкладки/устройства) */

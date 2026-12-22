@@ -92,7 +92,8 @@
       }
     },
     "intro": {
-      "type": "object",
+      "type": ["object", "null"],
+      "description": "Приветственный слайд. null — начать игру с первого вопроса.",
       "additionalProperties": false,
       "required": ["title"],
       "properties": {
@@ -116,7 +117,8 @@
       }
     },
     "outro": {
-      "type": "object",
+      "type": ["object", "null"],
+      "description": "Финальный слайд. null — закончить игру на последнем вопросе.",
       "additionalProperties": false,
       "required": ["title"],
       "properties": {

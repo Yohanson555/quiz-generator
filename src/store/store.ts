@@ -7,6 +7,8 @@ export type StoreMode = 'local' | 'remote';
 
 export const outlineOf = (quiz: Quiz): Outline => ({
   questionIds: quiz.questions.map((q) => q.id),
+  hasIntro: quiz.intro !== null,
+  hasOutro: quiz.outro !== null,
   timerOverrides: Object.fromEntries(quiz.questions.filter((q) => q.timerSeconds).map((q) => [q.id, q.timerSeconds!])),
 });
 
@@ -22,7 +24,7 @@ function loadPersisted(quiz: Quiz, outline: Outline): GameState | undefined {
     const steps = buildSteps(outline, s.settings.breakEvery);
     s.stepId = steps[findStepIndex(steps, s.stepId)].id;
     // Поля, появившиеся в новых версиях; присутствие телефонов после перезагрузки неизвестно
-    return { ...initialGameState(s.settings), ...s, presence: {} };
+    return { ...initialGameState(s.settings, outline), ...s, presence: {} };
   } catch {
     return undefined;
   }
@@ -60,7 +62,9 @@ export function createGameStore(
   };
 
   const preloaded =
-    options.mode === 'local' ? (loadPersisted(quiz, outline) ?? initialGameState(quiz.settings)) : initialGameState(quiz.settings);
+    options.mode === 'local'
+      ? (loadPersisted(quiz, outline) ?? initialGameState(quiz.settings, outline))
+      : initialGameState(quiz.settings, outline);
 
   const store = configureStore({
     reducer: { game: reducer },

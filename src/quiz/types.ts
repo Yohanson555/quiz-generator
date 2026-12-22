@@ -96,9 +96,9 @@ export interface QuizFile {
     logo?: { text?: string; src?: string };
   };
   labels?: Partial<QuizLabels>;
-  intro: QuizIntro;
+  intro: QuizIntro | null;
   break?: Partial<QuizBreak>;
-  outro: QuizOutro;
+  outro: QuizOutro | null;
   questions: QuizQuestion[];
 }
 
@@ -115,9 +115,9 @@ export interface Quiz {
     logo: { text: string; src?: string };
   };
   labels: QuizLabels;
-  intro: QuizIntro;
+  intro: QuizIntro | null;
   break: QuizBreak;
-  outro: QuizOutro;
+  outro: QuizOutro | null;
   questions: QuizQuestion[];
   questionIndex: Map<string, number>;
 }

@@ -62,14 +62,14 @@ export function normalizeQuiz(raw: QuizFile, baseUrl: string): Quiz {
       logo: { text: raw.theme?.logo?.text ?? '?', src: asset(raw.theme?.logo?.src) },
     },
     labels: { ...DEFAULT_LABELS, ...raw.labels },
-    intro: { ...raw.intro, image: img(raw.intro.image) },
+    intro: raw.intro ? { ...raw.intro, image: img(raw.intro.image) } : null,
     break: {
       eyebrow: raw.break?.eyebrow ?? 'Завершён раунд {round}',
       title: raw.break?.title ?? 'Перерыв',
       subtitle: raw.break?.subtitle,
       image: img(raw.break?.image),
     },
-    outro: { ...raw.outro, image: img(raw.outro.image) },
+    outro: raw.outro ? { ...raw.outro, image: img(raw.outro.image) } : null,
     questions: raw.questions.map((q) => ({
       ...q,
       question: { ...q.question, image: img(q.question.image) },
@@ -106,9 +106,9 @@ export function applyTheme(quiz: Quiz) {
 export function preloadImages(quiz: Quiz) {
   const urls = new Set<string>();
   const add = (i?: QuizImage | null) => i && urls.add(i.src);
-  add(quiz.intro.image);
+  add(quiz.intro?.image);
   add(quiz.break.image);
-  add(quiz.outro.image);
+  add(quiz.outro?.image);
   quiz.questions.forEach((q) => {
     add(q.question.image);
     add(q.answer.image);

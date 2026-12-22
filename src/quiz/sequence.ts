@@ -8,6 +8,8 @@ export type Step =
 
 export interface Outline {
   questionIds: string[];
+  hasIntro: boolean;
+  hasOutro: boolean;
   /** Индивидуальное время для вопросов, если задано в quiz.json. */
   timerOverrides: Record<string, number>;
 }
@@ -28,7 +30,7 @@ export function buildSteps(outline: Outline, breakEvery: number): Step[] {
   const hit = byN.get(breakEvery);
   if (hit) return hit;
 
-  const steps: Step[] = [{ kind: 'welcome', id: 'welcome' }];
+  const steps: Step[] = outline.hasIntro ? [{ kind: 'welcome', id: 'welcome' }] : [];
   const total = outline.questionIds.length;
   outline.questionIds.forEach((questionId, qIndex) => {
     const round = breakEvery > 0 ? Math.floor(qIndex / breakEvery) + 1 : 1;
@@ -36,7 +38,7 @@ export function buildSteps(outline: Outline, breakEvery: number): Step[] {
     const isRoundEnd = breakEvery > 0 && (qIndex + 1) % breakEvery === 0 && qIndex + 1 < total;
     if (isRoundEnd) steps.push({ kind: 'break', id: breakId(qIndex), round, afterIndex: qIndex });
   });
-  steps.push({ kind: 'closing', id: 'closing' });
+  if (outline.hasOutro) steps.push({ kind: 'closing', id: 'closing' });
   byN.set(breakEvery, steps);
   return steps;
 }
@@ -45,6 +47,7 @@ export function buildSteps(outline: Outline, breakEvery: number): Step[] {
 export function findStepIndex(steps: Step[], stepId: string): number {
   const i = steps.findIndex((s) => s.id === stepId);
   if (i !== -1) return i;
+  if (stepId === 'closing') return steps.length - 1;
   const m = /^break:(\d+)$/.exec(stepId);
   if (m) {
     // Перерыва после этого вопроса больше нет — встаём на следующий вопрос (или финал)

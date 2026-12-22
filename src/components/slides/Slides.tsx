@@ -34,6 +34,7 @@ function CoverImage({ image, x }: { image?: QuizImage | null; x: number }) {
 
 export function WelcomeSlide({ quiz }: { quiz: Quiz }) {
   const { intro } = quiz;
+  if (!intro) return null;
   const w = intro.image ? 560 : 1140;
   return (
     <div className="slide slide-dark">
@@ -69,6 +70,7 @@ export function BreakSlide({ quiz, round, rounds }: { quiz: Quiz; round: number;
 
 export function ClosingSlide({ quiz }: { quiz: Quiz }) {
   const o = quiz.outro;
+  if (!o) return null;
   const w = o.image ? 590 : 1140;
   return (
     <div className="slide slide-dark">
